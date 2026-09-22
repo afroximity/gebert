@@ -1,0 +1,22 @@
+#compdef gebert
+# zsh tamamlama — gebert
+
+_gebert_processes() {
+  local -a procs
+  procs=( ${(f)"$(ps -A -o comm= 2>/dev/null | sed 's#.*/##' | sort -u)"} )
+  _describe -t processes 'süreç' procs
+}
+
+_arguments -s -S \
+  '(-y --yes)'{-y,--yes}'[soru sorma, eşleşen her şeyi gebert]' \
+  '(-l --list)'{-l,--list}'[listele ve çık]' \
+  '(-n --dry-run)'{-n,--dry-run}'[ne yapacağını göster, yapma]' \
+  '(-9 --hard)'{-9,--hard}'[SIGTERM atla, doğrudan SIGKILL]' \
+  '(-a --all)'{-a,--all}'[zayıf eşleşmeleri de göster]' \
+  '(-f --force)'{-f,--force}'[korumalı sistem süreçlerini de hedefle]' \
+  '(-s --self)'{-s,--self}'[kendi kabuğunu da hedefe dahil et]' \
+  '(-p --port)'{-p,--port}'[port numarasıyla ara]:port:' \
+  '(-t --grace)'{-t,--grace}'[SIGTERM sonrası bekleme (sn)]:saniye:' \
+  '(-h --help)'{-h,--help}'[yardım]' \
+  '(-V --version)'{-V,--version}'[sürüm]' \
+  '*:desen:_gebert_processes'

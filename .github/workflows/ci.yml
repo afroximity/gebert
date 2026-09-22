@@ -1,0 +1,28 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: sözdizimi
+        run: bash -n bin/gebert && sh -n install.sh
+      - name: shellcheck
+        run: |
+          if command -v shellcheck >/dev/null 2>&1; then
+            shellcheck -S warning bin/gebert install.sh tests/smoke.sh
+          else
+            echo "shellcheck yok, atlandı"
+          fi
+      - name: duman testi
+        run: bash tests/smoke.sh
+      - name: kurulum
+        run: PREFIX="$HOME/.local" sh install.sh && "$HOME/.local/bin/gebert" --version
