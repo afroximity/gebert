@@ -1,12 +1,12 @@
 # gebert
 
-> Ara, bul, gebert.
+> Find it, pick it, kill it.
 
-`kill` için pid aramaktan, `pkill`in yanlış şeyi vurmasından, `killall`ın "no matching processes"
-demesinden bıktıysan: **`gebert spotify`**. Harf duyarsız arar, uygulamaya göre gruplar,
-kafa karıştıracaksa sorar, sonra kesin öldürür.
+Tired of hunting for a pid before `kill`, of `pkill` hitting the wrong thing, of `killall` answering "no matching processes"? Run **`gebert spotify`**. It searches case-insensitively, groups matches by application, asks only when the match is ambiguous, and then makes sure the process is gone.
 
-macOS ve Linux. Tek dosya, sıfır bağımlılık, macOS'un stok bash 3.2'siyle çalışır.
+macOS and Linux. Single file, zero dependencies, runs on the stock bash 3.2 that ships with macOS.
+
+The name is Turkish for "kill it dead". The tool's own messages are in Turkish; `gebert --help` explains every option.
 
 ```console
 $ gebert spotify
@@ -23,120 +23,100 @@ $ gebert chrome
   ◯ chrome-remote-desk…    2 süreç  root        /opt/google/chrome-remote-desktop/…
 ```
 
-## Kurulum
+In the output above: 7 child processes were collected, 9 processes were killed with SIGTERM, and the last example shows the picker that opens when three process groups match.
+
+## Install
 
 ```sh
-git clone https://github.com/<kullanıcı>/gebert.git
+git clone https://github.com/afroximity/gebert.git
 cd gebert
 sh install.sh
 ```
 
-`install.sh` yazılabilir ilk yeri seçer: `/usr/local/bin` → `/opt/homebrew/bin` →
-`~/.local/bin` → `~/bin`. Kendin seçmek istersen:
+`install.sh` picks the first writable location: `/usr/local/bin` → `/opt/homebrew/bin` → `~/.local/bin` → `~/bin`. To choose it yourself:
 
 ```sh
 PREFIX=~/.local sh install.sh      # ~/.local/bin/gebert
-make install PREFIX=/usr/local     # Makefile ile
-make link                          # geliştirme: sembolik bağ
-sh install.sh --uninstall          # kaldır
+make install PREFIX=/usr/local     # with the Makefile
+make link                          # development: symlink
+sh install.sh --uninstall          # remove
 ```
 
-Kurulum betiği bash/zsh tamamlamalarını da uygun bir dizin bulursa yerleştirir.
+The install script also places bash and zsh completions when it finds a suitable directory.
 
-Dosyayı doğrudan da kullanabilirsin — `bin/gebert` tek başına çalışır:
+You can use the file directly as well. `bin/gebert` works on its own:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/<kullanıcı>/gebert/main/bin/gebert \
+curl -fsSL https://raw.githubusercontent.com/afroximity/gebert/main/bin/gebert \
   -o ~/.local/bin/gebert && chmod +x ~/.local/bin/gebert
 ```
 
-## Kullanım
+## Usage
 
 ```
-gebert <desen> [desen...]    desene uyan süreçleri gebertir (harf duyarsız)
-gebert :3000                 o portu tutan neyse onu gebertir
-gebert -l <desen>            sadece listeler, kimseye dokunmaz
+gebert <pattern> [pattern...]   kill processes matching the pattern (case-insensitive)
+gebert :3000                    kill whatever holds that port
+gebert -l <pattern>             list only, touch nothing
 ```
 
-| Seçenek | Ne yapar |
+| Option | What it does |
 |---|---|
-| `-y, --yes` | Soru sorma, eşleşen her şeyi gebert |
-| `-l, --list` | Listele ve çık |
-| `-n, --dry-run` | Ne yapacağını göster, yapma |
-| `-9, --hard` | SIGTERM'i atla, doğrudan SIGKILL |
-| `-a, --all` | Zayıf eşleşmeleri de göster (sadece argümanlarda geçenler) |
-| `-p, --port <n>` | Port numarasıyla ara (`:3000` kısayoluyla aynı) |
-| `-f, --force` | Korumalı sistem süreçlerini de hedefle |
-| `-s, --self` | Kendi kabuğunu ve üst süreçlerini de hedefe dahil et |
-| `-t, --grace <sn>` | SIGTERM sonrası bekleme, varsayılan `2` |
-| `-h, --help` · `-V, --version` | Yardım / sürüm |
+| `-y, --yes` | Do not ask, kill everything that matches |
+| `-l, --list` | List and exit |
+| `-n, --dry-run` | Show what would happen, do nothing |
+| `-9, --hard` | Skip SIGTERM, send SIGKILL directly |
+| `-a, --all` | Also show weak matches (found only in arguments) |
+| `-p, --port <n>` | Search by port number (same as the `:3000` shorthand) |
+| `-f, --force` | Also target protected system processes |
+| `-s, --self` | Include your own shell and its parent processes |
+| `-t, --grace <sec>` | Wait after SIGTERM, default `2` |
+| `-h, --help` · `-V, --version` | Help / version |
 
-Birden fazla desen **veya** mantığıyla çalışır — `gebert spotify slack` ikisini de bulur.
-Boşluklu isim için tırnak: `gebert "google chrome"`.
+Multiple patterns are combined with **or**: `gebert spotify slack` finds both. Quote names that contain spaces: `gebert "google chrome"`.
 
-## Nasıl çalışıyor
+## How it works
 
-1. **Arar.** Deseni hem süreç adında hem tam komut satırında, harf duyarsız, düz metin olarak arar.
-2. **Sıralar.** Ad birebir eşleşiyorsa en üstte, ad içinde geçiyorsa ortada, sadece
-   argümanlarda geçiyorsa en altta. Güçlü eşleşme varsa zayıflar gizlenir — `-a` ile görürsün.
-3. **Gruplar.** `.app` paketlerini tanır: `Google Chrome Helper (Renderer)` da
-   `Google Chrome` grubuna girer. 34 yardımcı süreci tek satırda görürsün.
-4. **Sorar — gerekiyorsa.** Tek grup kaldıysa doğrudan gebertir. Birden fazlaysa ok tuşlu menü
-   açar; sadece en tepedeki grup seçili gelir, `a` ile hepsini seçersin. Başkasına ait süreç
-   varsa bir kez onay ister.
-5. **Alt süreçleri toplar.** Hedefin bütün soy ağacını çıkarır, hiçbir çocuk öksüz kalmaz.
-6. **Kesin öldürür.** SIGTERM → `--grace` saniye bekle → hâlâ nefes alana SIGKILL.
-   İzin yetmezse `sudo` ile tekrar denemeyi teklif eder.
+1. **Search.** The pattern is matched as plain text, case-insensitively, against both the process name and the full command line.
+2. **Rank.** An exact name match comes first, a name that contains the pattern second, a match found only in the arguments last. When strong matches exist, weak ones are hidden; `-a` shows them.
+3. **Group.** `.app` bundles are recognised: `Google Chrome Helper (Renderer)` joins the `Google Chrome` group, so 34 helper processes appear as one line.
+4. **Ask, only when needed.** A single remaining group is killed directly. With several groups an arrow-key menu opens with only the top group preselected; `a` selects all. If a process belongs to another user, it asks for confirmation once.
+5. **Collect descendants.** The full process tree of each target is included, so no child is left orphaned.
+6. **Make sure.** SIGTERM → wait `--grace` seconds → SIGKILL for anything still alive. If permissions are insufficient, it offers to retry with `sudo`.
 
-### Menü tuşları
+### Menu keys
 
-`↑`/`↓` veya `j`/`k` gez · `boşluk` seç/bırak · `a` hepsi · `d` hiçbiri · `enter` gebert · `q`/`esc` vazgeç
+`↑`/`↓` or `j`/`k` move · `space` toggle · `a` all · `d` none · `enter` kill · `q`/`esc` cancel
 
-## Güvenlik ağı
+## Safety net
 
-- **pid 1 asla öldürülmez.** Hiçbir bayrakla.
-- **Korumalı liste:** `launchd`, `kernel_task`, `systemd`, `init`, `WindowServer`,
-  `loginwindow`, `systemd-journald`, `systemd-udevd`. `--force` olmadan atlanır.
-- **Kendi kabuğun hedef dışı.** `gebert`i çalıştıran süreç ve bütün üst süreçleri (terminalin
-  dahil) varsayılan olarak eşleşmez. Gerçekten istiyorsan `-s`.
-- **Başkasının süreci varsa onay ister** — `-y` verilmediyse.
-- **`-n` her şeyi gösterir, hiçbir şey yapmaz.** Emin değilsen önce onu çalıştır.
+- **pid 1 is never killed.** No flag changes that.
+- **Protected list:** `launchd`, `kernel_task`, `systemd`, `init`, `WindowServer`, `loginwindow`, `systemd-journald`, `systemd-udevd`. Skipped unless `--force` is given.
+- **Your own shell is excluded.** The process running `gebert` and all of its ancestors, including your terminal, do not match by default. Use `-s` if you really want them.
+- **Processes owned by another user require confirmation** unless `-y` is given.
+- **`-n` shows everything and does nothing.** Run it first when in doubt.
 
-Korumalı olmayan ama canını yakabilecek şeyler (`Dock`, `Finder`, `sshd`) engellenmez —
-`gebert` senin ne istediğini bilmiyor, sadece açık bir tuzağa düşmeni engelliyor.
+Things that are not protected but can still hurt (`Dock`, `Finder`, `sshd`) are not blocked. `gebert` does not know what you intend; it only keeps you out of the obvious traps.
 
-## Bilinen sınır
+## Known limitation
 
-launchd (macOS) ya da systemd (Linux) tarafından `KeepAlive`/`Restart=always` ile
-yönetilen bir süreci gebertirsen, gebertir — ve servis yöneticisi onu saniyeler içinde geri
-getirir. Kalıcı olarak susturmak istiyorsan `launchctl bootout` / `systemctl stop` gerekir.
-`gebert` bunu devralmıyor, bilerek.
+If a process is managed by launchd (macOS) or systemd (Linux) with `KeepAlive` or `Restart=always`, `gebert` kills it and the service manager brings it back within seconds. To stop it permanently use `launchctl bootout` or `systemctl stop`. `gebert` deliberately does not take that over.
 
-## Geliştirme
+## Development
 
 ```sh
-make check      # bash -n + shellcheck (varsa) + duman testi
+make check      # bash -n + shellcheck (if installed) + smoke test
 bash tests/smoke.sh
 ```
 
-Duman testi yalnızca kendi açtığı `gebert-test-*` adlı sahte süreçlere dokunur.
+The smoke test only touches fake processes it starts itself, named `gebert-test-*`.
 
-## Ortam değişkenleri
+## Environment variables
 
-| Değişken | Etki |
+| Variable | Effect |
 |---|---|
-| `GEBERT_GRACE` | Varsayılan bekleme süresi (`--grace` ile aynı) |
-| `NO_COLOR` | Renkleri kapatır |
+| `GEBERT_GRACE` | Default grace period (same as `--grace`) |
+| `NO_COLOR` | Disables colours |
 
----
-
-**English:** `gebert` ("kill it dead" in Turkish) is a case-insensitive process hunter for
-macOS and Linux. It searches process names and full command lines, groups matches by
-application (including `.app` helper processes), shows an arrow-key picker only when the
-match is ambiguous, expands to the full descendant tree, then escalates SIGTERM → SIGKILL
-with a `sudo` retry offer. Single file, no dependencies, works with macOS's stock bash 3.2.
-The interface is Turkish; `gebert --help` explains everything.
-
-## Lisans
+## License
 
 MIT
